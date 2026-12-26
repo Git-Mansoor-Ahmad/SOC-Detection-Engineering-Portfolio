@@ -1,17 +1,52 @@
-<group name="local,syslog,sshd,">
+<!--
+  SOC Detection Engineering Portfolio - custom Wazuh rules
+  Author: Mansoor Ahmad
+  Deploy: copy these rules into /var/ossec/etc/rules/local_rules.xml on the
+  Wazuh manager (keep your existing rules), then: systemctl restart wazuh-manager
+  Validate first: python3 validate_rules.py
+  Prerequisites: Windows agents forwarding Sysmon Operational channel with
+  FileCreate (Event ID 11) and ProcessCreate (Event ID 1) enabled.
+-->
+<group name="local,windows,sysmon,">
 
-  <rule id="100003" level="3">
-    <if_sid>60103</if_sid>
-    <field name="win.eventdata.accessMask">0x2</field>
-    <description>File created on Windows system.</description>
+  <rule id="100003" level="5">
+    <if_group>sysmon_event11</if_group>
+    <field name="win.eventdata.targetFilename">\.blue$</field>
+    <description>File created with ransomware-style .blue extension: $(win.eventdata.targetFilename)</description>
+    <mitre><id>T1486</id></mitre>
+    <group>ransomware_simulation,file_creation,</group>
   </rule>
 
-  <rule id="100004" level="12" frequency="50" timeframe="2">
+  <rule id="100004" level="12" frequency="50" timeframe="60">
     <if_matched_sid>100003</if_matched_sid>
-    <description>FATAL ALERT: Mass File Creation Detected - Potential Ransomware!</description>
-    <mitre>
-      <id>T1486</id>
-    </mitre>
+    <description>Mass file creation with .blue extension - possible ransomware encryption</description>
+    <mitre><id>T1486</id></mitre>
+    <group>ransomware_simulation,correlation,</group>
+  </rule>
+
+  <rule id="100005" level="10">
+    <if_group>sysmon_event11</if_group>
+    <field name="win.eventdata.targetFilename">[a-f0-9]{32}\.js$</field>
+    <description>Randomized 32-character hex JavaScript file created: $(win.eventdata.targetFilename)</description>
+    <mitre><id>T1027</id></mitre>
+    <group>obfuscated_payload,file_creation,</group>
+  </rule>
+
+  <rule id="100006" level="10">
+    <if_group>sysmon_event11</if_group>
+    <field name="win.eventdata.targetFilename">[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.js$</field>
+    <description>UUID-named JavaScript file created: $(win.eventdata.targetFilename)</description>
+    <mitre><id>T1027</id></mitre>
+    <group>obfuscated_payload,file_creation,</group>
+  </rule>
+
+  <rule id="100007" level="10">
+    <if_group>sysmon_event1</if_group>
+    <field name="win.eventdata.parentImage">node\.exe$</field>
+    <field name="win.eventdata.commandLine">conhost\.exe.*--headless</field>
+    <description>Node.js spawned headless conhost.exe - suspicious script execution</description>
+    <mitre><id>T1059.007</id></mitre>
+    <group>suspicious_execution,</group>
   </rule>
 
 </group>
