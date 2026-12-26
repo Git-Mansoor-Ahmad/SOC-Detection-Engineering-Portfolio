@@ -1,13 +1,58 @@
-Blue Locker Ransomware Detection Report1.
-Threat Profile: 
-               Blue Locker RansomwareAttack Nature: This simulation focuses on a high-speed encryption event where the adversary attempts to lock user files using the .blue extension.  Impact: Rapid loss of data availability across the target workstation.  Objective: Move beyond static signature detection to identify the behavioral pattern of mass file encryptio            2. Detection Strategy: 
-               Frequency-Based CorrelationTelemetry Source: We utilize Windows Sysmon Event ID 11 (FileCreate) to monitor file system activity in real-time.  Logic: A single file creation is normal; however, ransomware requires a massive number of file modifications in a very short window to be effective.  The "50/2" Rule: I configured a frequency-based correlation rule that triggers only when 50 file creation events occur within a 2-second window.                      3. Severity & ResponseAlert Level:
-                     Assigned Level 12 (Fatal Alert) to ensure this event bypasses lower-priority noise and immediately alerts the SOC Analyst.  Mitigation: This high-severity alert is designed to trigger automated containment protocols to isolate the host before encryption completes.4. Technical Logic (Wazuh XML)This logic is deployed in the rulesets/local_rules.xml file of this repository:XML<rule id="100004" level="12">
-  <if_sid>60103</if_sid> <field name="win.eventdata.targetFilename">\.blue$</field>
-  <description>Massive File Creation Detected: Possible Ransomware Activity (.blue extension)</description>
-  <frequency>50</frequency>
-  <timeframe>2</timeframe>
-  <group>pci_dss_10.6.1,gdpr_IV_35.7.d,blue_team_simulation</group>
+# Blue Locker Ransomware Detection Report
+
+## 1. Threat profile
+
+This lab simulation focuses on a high-speed encryption event where the
+adversary locks user files using the `.blue` extension. Impact: rapid loss
+of data availability across the target workstation. Objective: move beyond
+static signature detection and identify the behavioural pattern of mass
+file creation.
+
+## 2. Detection strategy — frequency-based correlation
+
+- **Telemetry source:** Windows Sysmon Event ID 11 (FileCreate), forwarded
+  to Wazuh by the agent.
+- **Logic:** A single file creation is normal. Ransomware, however, must
+  create/modify a massive number of files in a short window.
+- **Rule 100003 (level 5)** fires on each file created with the `.blue`
+  extension.
+- **Rule 100004 (level 12)** is a correlation rule: it fires only when
+  rule 100003 matches **50 times within 60 seconds**.
+
+## 3. Severity and response
+
+Level 12 ensures the alert stands out from lower-priority noise and reaches
+the SOC analyst immediately. In a production SOC this alert would trigger
+host isolation before encryption completes; in this lab it is alert-only.
+
+## 4. Technical logic (Wazuh XML)
+
+Deployed in [`Rulesets/local_rules.xml`](Rulesets/local_rules.xml).
+Note: in Wazuh, `frequency` and `timeframe` are **attributes** of the
+`<rule>` element, not child elements.
+
+```xml
+<rule id="100003" level="5">
+  <if_group>sysmon_event11</if_group>
+  <field name="win.eventdata.targetFilename">\.blue$</field>
+  <description>File created with ransomware-style .blue extension</description>
+  <mitre><id>T1486</id></mitre>
 </rule>
-5. Evidence & ValidationValidation:
-                                  This rule was validated by ingesting raw logs from a simulated "Blue Locker" execution, successfully isolating the millisecond gaps between file creations.  Proof of Deployment:6. Operational Matrix & CollaborationThis project is part of a dual-track simulation. While this repository focuses on Detection Engineering (The Shield)
+
+<rule id="100004" level="12" frequency="50" timeframe="60">
+  <if_matched_sid>100003</if_matched_sid>
+  <description>Mass file creation with .blue extension - possible ransomware encryption</description>
+  <mitre><id>T1486</id></mitre>
+</rule>
+```
+
+**MITRE ATT&CK:** T1486 — Data Encrypted for Impact.
+
+## 5. Evidence and validation
+
+- Rule structure and regex behaviour are checked by
+  [`validate_rules.py`](validate_rules.py) (no Wazuh server needed).
+- Lab screenshots: see [`Evidence/Evidence/`](Evidence/Evidence/), including
+  the Wazuh GUI verification of correlation rule 100004.
+- Scope note: validated with simulated events in a lab, not live malware.
+  Tune the 50/60 threshold to your environment before production use.

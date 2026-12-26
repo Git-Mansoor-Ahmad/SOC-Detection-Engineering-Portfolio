@@ -1,23 +1,70 @@
 # 🛡️ SOC Detection Engineering Portfolio
-### 🚀 Key Projects
-#### 1. SideWinder APT Detection
-* **Scenario:** Documenting `.lnk` payload execution and C2 beaconing.
-* **Work:** Custom XML decoders for fatal alert triggering in Wazuh.
-* **Outcome:** 100% detection rate on initial access attempts.
 
-#### 2. Blue Locker Ransomware
-* **Scenario:** Detecting entropic web proxy bypasses and file encryption.
-* **Work:** Sysmon ID 11 (File Create) and ID 1 (Process Creation) monitoring logic.
-  
-#### 3. Inferno Drainer Crypto Fraud
-* **Scenario:** Identification of high-entropy JavaScript UUIDs used in drainer scripts.
-* **Detection Logic:** Pattern-based detection using **Regular Expressions (Regex)** to catch randomized 32-character filenames.
+Custom **Wazuh detection rules** for Windows endpoints, built and validated
+in a home SOC lab by **Mansoor Ahmad** (BS Computer Science, Abdul Wali Khan
+University Mardan — learning cybersecurity / SOC).
 
-### 🏆 Elite Differentiator: Master Attack Timeline
-* **[Unified Correlation View](./Master-Attack-Timeline.md):** A master dashboard showing the synchronized progression of Phishing -> PowerShell Hijacking -> C2 Beaconing -> Lateral Movement.
-* **Verification:** All detections are verified against raw logs to ensure 100% visibility of the attack lifecycle.
+The rules detect behaviour, not signatures: ransomware-style mass file
+creation, randomized JavaScript payload filenames, and suspicious Node.js
+execution.
 
-### 🛠️ Technical Arsenal
-* **SIEM/IDS:** Wazuh, ELK Stack, Splunk
-* **Forensics:** Wireshark (TLS 1.3/DNS/HTTP analysis), Sysmon
-* **Scripting:** Regular Expressions (Regex), Python, Bash
+## Detection rules
+
+All rules live in [`Rulesets/local_rules.xml`](Rulesets/local_rules.xml):
+
+| Rule ID | Level | Detection | MITRE |
+|---|---|---|---|
+| 100003 | 5 | File created with ransomware-style `.blue` extension | T1486 |
+| 100004 | 12 | 50+ `.blue` files in 60 seconds — possible ransomware encryption | T1486 |
+| 100005 | 10 | Randomized 32-character hex `.js` payload filename | T1027 |
+| 100006 | 10 | UUID-named `.js` file (Inferno Drainer style) | T1027 |
+| 100007 | 10 | `node.exe` spawning headless `conhost.exe` | T1059.007 |
+
+## Reports
+
+1. [Randomized JavaScript Payload Detection](SideWinder-Report.md) — regex
+   detection of 32-character hex payload filenames (rule 100005)
+2. [Blue Locker Ransomware Simulation](BlueLocker-Report.md) — frequency
+   correlation on Sysmon FileCreate events (rules 100003–100004)
+3. [Inferno Drainer Crypto Fraud](Inferno-Drainer-Report.md) — UUID filename
+   pattern and suspicious Node.js execution (rules 100006–100007)
+4. [Master Attack Timeline](Master-Attack-Timeline.md) — how the detections
+   map across the attack lifecycle
+
+Screenshots from the lab (Wazuh GUI, rules editor, alert charts) are in
+[`Evidence/Evidence/`](Evidence/Evidence/).
+
+## Validate the rules (no Wazuh server needed)
+
+```bash
+python3 validate_rules.py
+```
+
+Checks XML structure, unique rule IDs, correct Wazuh correlation syntax
+(`frequency`/`timeframe` are attributes), and that the filename regexes
+match the malicious examples but ignore normal filenames.
+
+## Deploy to Wazuh
+
+Prerequisites: Windows agents forwarding the Sysmon Operational channel
+(`Microsoft-Windows-Sysmon/Operational`, `log_format` `eventchannel`) with
+Sysmon FileCreate (Event ID 11) and ProcessCreate (Event ID 1) enabled.
+
+1. Copy the rules from `Rulesets/local_rules.xml` into
+   `/var/ossec/etc/rules/local_rules.xml` on the Wazuh manager
+   (keep your existing rules).
+2. Restart the manager: `systemctl restart wazuh-manager`
+3. Test with the Wazuh ruleset test tool or a simulated file creation,
+   e.g. creating `test.docx.blue` on a monitored endpoint.
+
+## Honest scope
+
+This is a learning/lab portfolio. Detections were validated against
+simulated events and test strings in the lab, not against live malware.
+Thresholds (e.g. 50 files / 60 seconds) should be tuned to each
+environment before production use.
+
+## Skills
+
+Wazuh SIEM · Sysmon · Windows event telemetry · regex detection engineering ·
+MITRE ATT&CK mapping · Python

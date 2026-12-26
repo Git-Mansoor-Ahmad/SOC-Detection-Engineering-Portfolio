@@ -1,18 +1,27 @@
 # 🗺️ Master Attack Timeline: The Unified Correlation View
-**Objective:** Correlating multi-stage attack telemetry into a unified incident response narrative.
 
-### 1. The Incident Lifecycle
-This view demonstrates the progression from Initial Access to Impact, proving the effectiveness of the engineered detection rules.
+**Objective:** Correlating multi-stage attack telemetry into a unified
+incident response narrative.
 
-| Attack Phase | Threat Actor/Malware | Detection Logic | Severity |
-| :--- | :--- | :--- | :--- |
-| **Initial Access** | SideWinder APT | XML Decoder (.lnk Execution) | High (Level 10) |
-| **Impact/Action** | Blue Locker | XML Threshold (Mass File Creation) | Fatal (Level 12) |
-| **Defense Evasion** | Inferno Drainer | Regex Pattern (Entropic JS UUIDs) | Critical (Level 11) |
+## 1. Detection coverage across the lifecycle
 
-### 2. Unified Dashboard Proof
-![Master Correlation Dashboard](./Evidence/Evidence/Master_Correlation_Dashboard.png)
+| Attack phase | Scenario | Detection logic | Rule | Level |
+|---|---|---|---|---|
+| Defense evasion | Randomized JS payload | 32-char hex filename regex | 100005 | 10 |
+| Defense evasion | Inferno Drainer | UUID filename regex | 100006 | 10 |
+| Execution | Suspicious Node.js | `node.exe` → headless `conhost.exe` | 100007 | 10 |
+| Impact | Blue Locker ransomware | Mass `.blue` file creation correlation | 100003–100004 | 5 / 12 |
 
-### 3. Cross-Track Validation
-* **Attack Logs:** Verified against the raw logs 
-* **Detection Efficacy:** 100% visibility across the TTPs mapped in the Phase 3 Matrix.
+## 2. Evidence
+
+Lab screenshots (Wazuh GUI, rules editor, regex test, alert severity chart)
+are in [`Evidence/Evidence/`](Evidence/Evidence/).
+
+## 3. Validation
+
+- `python3 validate_rules.py` verifies rule structure, unique IDs,
+  correlation syntax, and regex behaviour against malicious and normal
+  filename examples.
+- Detections were validated in a lab against simulated events and test
+  strings. This portfolio does not claim detection rates against live
+  malware; thresholds need tuning per environment.

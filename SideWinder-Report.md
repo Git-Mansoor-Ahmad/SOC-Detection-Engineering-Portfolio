@@ -1,28 +1,51 @@
-# Detection Engineering Report: SideWinder APT / Inferno Drainer
+# Detection Engineering Report: Randomized JavaScript Payload Filenames
 
-## 1. Threat Profile
-**Target Threat:** SideWinder APT (also known as Rattlesnake) / Inferno Drainer.
-**Attack Vector:** This threat actor frequently utilizes malicious JavaScript payloads. These files are often obfuscated and renamed using randomized 32-character hexadecimal strings (MD5 patterns) to bypass basic signature-based security filters.
+## 1. Threat profile
 
-## 2. Detection Strategy
-To identify these randomized payloads, I implemented a **Regular Expression (Regex)** detection strategy within the SIEM (Wazuh). Rather than looking for a specific filename, the SIEM monitors for the *pattern* of the filename, allowing us to catch "zero-day" or newly generated malicious scripts that follow the group's naming convention.
+Some malware families drop JavaScript payloads with randomized filenames —
+for example 32-character hexadecimal strings (MD5-style) — to bypass basic
+signature-based filters that look for known filenames. This report covers
+detecting that naming pattern. (The lab scenario was inspired by reporting
+on APT-style payload delivery; the detection itself is pattern-based and
+not tied to one actor.)
 
-## 3. Technical Logic
-I developed **Rule ID: 100005** to monitor file creation events. The core of the detection is the following Regex:
+## 2. Detection strategy
 
-`[a-f0-9]{32}\.js`
+Instead of looking for a specific filename, the SIEM monitors the
+**pattern** of the filename on Sysmon FileCreate events (Event ID 11).
+Newly generated payloads that follow the same naming convention are caught
+even if their exact name has never been seen before.
 
-**Logic Breakdown:**
-* `[a-f0-9]`: Matches any hexadecimal character (numbers 0-9 and letters a-f).
-* `{32}`: Specifically looks for a string that is exactly 32 characters long.
-* `\.js`: Matches the `.js` file extension.
+## 3. Technical logic — Rule 100005
 
-This ensures that only randomized 32-character JavaScript files are flagged, minimizing false positives from standard system scripts.
+Deployed in [`Rulesets/local_rules.xml`](Rulesets/local_rules.xml):
 
-## 4. MITRE ATT&CK Mapping
-* **Tactics:** Defense Evasion (TA0005)
-* **Technique:** Obfuscated Files or Information (**T1027**)
+```xml
+<rule id="100005" level="10">
+  <if_group>sysmon_event11</if_group>
+  <field name="win.eventdata.targetFilename">[a-f0-9]{32}\.js$</field>
+  <description>Randomized 32-character hex JavaScript file created</description>
+  <mitre><id>T1027</id></mitre>
+</rule>
+```
 
-## 5. Visual Evidence
-The rule was validated using the Wazuh Ruleset Test tool. The logic successfully triggered a match against the test string `5f3c2e1a8b9d0c7e6f5a4b3d2e1f0a9b.js`.
+**Regex breakdown:**
 
+- `[a-f0-9]` — any hexadecimal character (0–9, a–f)
+- `{32}` — exactly 32 of them
+- `\.js$` — ending in `.js`
+
+## 4. MITRE ATT&CK mapping
+
+- **Tactic:** Defense Evasion (TA0005)
+- **Technique:** Obfuscated Files or Information (T1027)
+
+## 5. Validation
+
+- Test string `5f3c2e1a8b9d0c7e6f5a4b3d2e1f0a9b.js` matches the regex;
+  normal names such as `main.js` do not. This is checked automatically by
+  [`validate_rules.py`](validate_rules.py).
+- Lab screenshots of the regex rule deployment and test are in
+  [`Evidence/Evidence/`](Evidence/Evidence/).
+- Possible false positives: legitimate build tools that emit hashed `.js`
+  filenames. Allowlist known build paths in production.
